@@ -4,16 +4,18 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 )
 
 type User struct {
+	ID   int    `json:"id"`
 	Name string `json:"name"`
 	Age  int    `json:"age"`
 }
 
 var users = []User{
-	{Name: "Alice", Age: 30},
-	{Name: "Bob", Age: 25},
+	{ID: 1, Name: "Alice", Age: 30},
+	{ID: 2, Name: "Bob", Age: 25},
 }
 
 // GET /hello
@@ -42,8 +44,9 @@ func createUserHandler(w http.ResponseWriter, r *http.Request) {
 
 // DELETE /users
 func deleteUserHandler(w http.ResponseWriter, r *http.Request) {
-	var userToDelete User
-	err := json.NewDecoder(r.Body).Decode(&userToDelete)
+	idStr := r.PathValue("id")
+
+	id, err := strconv.Atoi(idStr)
 
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -51,7 +54,7 @@ func deleteUserHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	for i, user := range users {
-		if user.Name == userToDelete.Name && user.Age == userToDelete.Age {
+		if user.ID == id {
 			users = append(users[:i], users[i+1:]...)
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -62,21 +65,12 @@ func deleteUserHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
-	http.HandleFunc("/hello", helloHandler)
 
-	http.HandleFunc("/users", func(w http.ResponseWriter, r *http.Request) {
-		switch r.Method {
-		case http.MethodGet:
-			usersHandler(w, r)
-		case http.MethodPost:
-			createUserHandler(w, r)
-		case http.MethodDelete:
-			deleteUserHandler(w, r)
-		default:
-			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		}
-	})
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /users", usersHandler)
+	mux.HandleFunc("POST /users", createUserHandler)
+	mux.HandleFunc("DELETE /users/{id}", deleteUserHandler)
 
 	fmt.Println("Server started at http://localhost:8080")
-	http.ListenAndServe(":8080", nil)
+	http.ListenAndServe(":8080", mux)
 }
