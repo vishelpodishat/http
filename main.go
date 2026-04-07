@@ -1,10 +1,14 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"strconv"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type User struct {
@@ -13,19 +17,54 @@ type User struct {
 	Age  int    `json:"age"`
 }
 
-var users = []User{
-	{ID: 1, Name: "Alice", Age: 30},
-	{ID: 2, Name: "Bob", Age: 25},
-}
+var db *pgxpool.Pool
 
-// GET /hello
-func helloHandler(w http.ResponseWriter, r *http.Request) {
-	fmt.Fprintf(w, "Hello world/ guys")
+func main() {
+
+	connStr := "postgres://alishersaideshov@localhost:5432/go"
+
+	var err error
+	db, err = pgxpool.New(context.Background(), connStr)
+
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Unable to connect to database: %v\n", err)
+		os.Exit(1)
+	}
+
+	defer db.Close()
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /users", usersHandler)
+	mux.HandleFunc("POST /users", createUserHandler)
+	mux.HandleFunc("DELETE /users/{id}", deleteUserHandler)
+
+	fmt.Println("Server started at http://localhost:8080")
+	http.ListenAndServe(":8080", mux)
 }
 
 // GET /users
 func usersHandler(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-type", "application-json")
+	rows, err := db.Query(context.Background(), "SELECT name FROM users")
+
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	defer rows.Close()
+
+	var users []User
+
+	for rows.Next() {
+		var user User
+		if err := rows.Scan(&user.Name); err != nil {
+			continue
+		}
+
+		users = append(users, user)
+	}
+
+	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(users)
 }
 
@@ -37,7 +76,13 @@ func createUserHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 	}
 
-	users = append(users, newUser)
+	err = db.QueryRow(context.Background(), "INSERT INTO users (name, age) VALUES ($1, $2) RETURNING id", newUser.Name, newUser.Age).Scan(&newUser.ID)
+
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
 	w.Header().Set("Content-type", "application-json")
 	json.NewEncoder(w).Encode(newUser)
 }
@@ -53,24 +98,17 @@ func deleteUserHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	for i, user := range users {
-		if user.ID == id {
-			users = append(users[:i], users[i+1:]...)
-			w.WriteHeader(http.StatusNoContent)
-			return
-		}
+	result, err := db.Exec(context.Background(), "DELETE FROM users WHERE id = $1", id)
+
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
 
-	http.Error(w, "user not found", http.StatusNotFound)
-}
+	if result.RowsAffected() == 0 {
+		http.Error(w, "user not found", http.StatusNotFound)
+		return
+	}
 
-func main() {
-
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /users", usersHandler)
-	mux.HandleFunc("POST /users", createUserHandler)
-	mux.HandleFunc("DELETE /users/{id}", deleteUserHandler)
-
-	fmt.Println("Server started at http://localhost:8080")
-	http.ListenAndServe(":8080", mux)
+	w.WriteHeader(http.StatusNoContent)
 }
