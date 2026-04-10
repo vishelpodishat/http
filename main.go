@@ -44,7 +44,7 @@ func main() {
 
 // GET /users
 func usersHandler(w http.ResponseWriter, r *http.Request) {
-	rows, err := db.Query(context.Background(), "SELECT name FROM users")
+	rows, err := db.Query(context.Background(), "SELECT id, age, name FROM users")
 
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -57,7 +57,7 @@ func usersHandler(w http.ResponseWriter, r *http.Request) {
 
 	for rows.Next() {
 		var user User
-		if err := rows.Scan(&user.Name); err != nil {
+		if err := rows.Scan(&user.ID, &user.Age, &user.Name); err != nil {
 			continue
 		}
 
