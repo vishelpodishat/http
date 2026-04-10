@@ -37,6 +37,7 @@ func main() {
 	mux.HandleFunc("GET /users", usersHandler)
 	mux.HandleFunc("POST /users", createUserHandler)
 	mux.HandleFunc("DELETE /users/{id}", deleteUserHandler)
+	mux.HandleFunc("PUT /users/{id}", updateUserHandler)
 
 	fmt.Println("Server started at http://localhost:8080")
 	http.ListenAndServe(":8080", mux)
@@ -99,6 +100,39 @@ func deleteUserHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	result, err := db.Exec(context.Background(), "DELETE FROM users WHERE id = $1", id)
+
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	if result.RowsAffected() == 0 {
+		http.Error(w, "user not found", http.StatusNotFound)
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// PUT /users/{id}
+func updateUserHandler(w http.ResponseWriter, r *http.Request) {
+	idStr := r.PathValue("id")
+
+	id, err := strconv.Atoi(idStr)
+
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	var newUser User
+	err = json.NewDecoder(r.Body).Decode(&newUser)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	result, err := db.Exec(context.Background(), "UPDATE users SET name = $1, age = $2 WHERE id = $3", newUser.Name, newUser.Age, id)
 
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
