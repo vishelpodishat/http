@@ -21,8 +21,10 @@ var db *pgxpool.Pool
 
 func main() {
 
-	connStr := "postgres://alishersaideshov@localhost:5432/go"
-
+	connStr := os.Getenv("DATABASE_URL")
+	if connStr == "" {
+		connStr = "postgres://alishersaideshov@localhost:5432/go"
+	}
 	var err error
 	db, err = pgxpool.New(context.Background(), connStr)
 
@@ -59,6 +61,7 @@ func usersHandler(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var user User
 		if err := rows.Scan(&user.ID, &user.Age, &user.Name); err != nil {
+			fmt.Println(err)
 			continue
 		}
 
